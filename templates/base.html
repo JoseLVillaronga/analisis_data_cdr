@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Análisis de Datos CDR - MySQL & Flask{% endblock %}</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon">
+                    <i class="fa-solid fa-chart-network"></i>
+                </div>
+                <div class="brand-text">
+                    <h2>CDR Analytics</h2>
+                    <span>Data Analysis System</span>
+                </div>
+            </div>
+
+            <nav class="nav-menu">
+                <a href="/" class="nav-item active">
+                    <i class="fa-solid fa-gauge-high"></i>
+                    <span>Dashboard & Dataset</span>
+                </a>
+                <a href="#queries-section" class="nav-item">
+                    <i class="fa-solid fa-database"></i>
+                    <span>Consultas MySQL</span>
+                </a>
+                <a href="#filters-section" class="nav-item">
+                    <i class="fa-solid fa-filter"></i>
+                    <span>Filtros Temporales</span>
+                </a>
+            </nav>
+
+            <div class="db-status-card" id="dbStatusCard">
+                <div class="status-indicator loading" id="dbStatusDot"></div>
+                <div class="status-info">
+                    <span class="status-label">MySQL Connection</span>
+                    <span class="status-value" id="dbStatusText">Verificando...</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <header class="top-header">
+                <div class="header-title">
+                    <h1>{% block header_title %}Panel de Análisis CDR{% endblock %}</h1>
+                    <p class="subtitle">{% block header_subtitle %}Construcción e Inspección del Dataset Temporal desde MySQL{% endblock %}</p>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-secondary" onclick="checkDbConnection()">
+                        <i class="fa-solid fa-rotate-right"></i> Probador BD
+                    </button>
+                </div>
+            </header>
+
+            <div class="content-wrapper">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <!-- Chart.js & Main JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

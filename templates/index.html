@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+
+{% block title %}Análisis de Reparaciones CDR - MySQL & Flask{% endblock %}
+
+{% block content %}
+<!-- KPI Summary Cards (Consolidados para ambos datasets) -->
+<div class="metrics-grid">
+    <div class="metric-card">
+        <div class="metric-icon purple">
+            <i class="fa-solid fa-users"></i>
+        </div>
+        <div class="metric-details">
+            <span class="metric-label">Clientes Únicos</span>
+            <h3 class="metric-value" id="kpiClientes">0</h3>
+            <span class="metric-subtext">Dataset Resumen</span>
+        </div>
+    </div>
+
+    <div class="metric-card">
+        <div class="metric-icon blue">
+            <i class="fa-solid fa-boxes-stacked"></i>
+        </div>
+        <div class="metric-details">
+            <span class="metric-label">Artículos Distintos</span>
+            <h3 class="metric-value" id="kpiArticulos">0</h3>
+            <span class="metric-subtext">Dataset Resumen</span>
+        </div>
+    </div>
+
+    <div class="metric-card">
+        <div class="metric-icon green">
+            <i class="fa-solid fa-wrench"></i>
+        </div>
+        <div class="metric-details">
+            <span class="metric-label">Total Reparaciones</span>
+            <h3 class="metric-value" id="kpiReparaciones">0</h3>
+            <span class="metric-subtext">Suma de cantidad</span>
+        </div>
+    </div>
+
+    <div class="metric-card">
+        <div class="metric-icon gold">
+            <i class="fa-solid fa-barcode"></i>
+        </div>
+        <div class="metric-details">
+            <span class="metric-label">Detalle de Equipos</span>
+            <h3 class="metric-value" id="kpiEquiposDetalle">0</h3>
+            <span class="metric-subtext" id="kpiSubtextDetalle">Series / MACs</span>
+        </div>
+    </div>
+</div>
+
+<!-- Date & Advanced Filter Section -->
+<div class="card glass-card margin-top" id="filters-section">
+    <div class="card-header">
+        <div class="card-title-group">
+            <i class="fa-solid fa-sliders"></i>
+            <h2>Filtros del Dataset CDR</h2>
+        </div>
+        <div class="badge badge-primary">Filtro Unificado para Ambos Datasets (Máx 2 Meses)</div>
+    </div>
+    <div class="card-body">
+        <form id="filterForm" onsubmit="event.preventDefault(); fetchReparaciones();">
+            <!-- Row 1: Dates & Inputs -->
+            <div class="filter-controls">
+                <div class="form-group">
+                    <label for="fechaInicio"><i class="fa-regular fa-calendar"></i> Fecha Desde:</label>
+                    <input type="date" id="fechaInicio" class="form-control" required onchange="validateRangeOnUI()">
+                </div>
+
+                <div class="form-group">
+                    <label for="fechaFin"><i class="fa-regular fa-calendar-check"></i> Fecha Hasta:</label>
+                    <input type="date" id="fechaFin" class="form-control" required onchange="validateRangeOnUI()">
+                </div>
+
+                <!-- Multi-Select Cliente Dropdown -->
+                <div class="form-group custom-select-container">
+                    <label><i class="fa-solid fa-building"></i> Cliente(s):</label>
+                    <div class="multi-select-box" id="clienteSelectBox" onclick="toggleClienteDropdown()">
+                        <span id="clienteSelectLabel">Todos los Clientes</span>
+                        <i class="fa-solid fa-chevron-down"></i>
+                    </div>
+                    <div class="multi-select-dropdown hidden" id="clienteDropdown">
+                        <div class="dropdown-header-actions">
+                            <input type="text" id="clienteSearch" placeholder="Buscar cliente..." onkeyup="filterClienteList()">
+                            <div class="quick-select-buttons">
+                                <button type="button" class="btn-text" onclick="selectAllClientes(true)">Todos</button>
+                                <button type="button" class="btn-text" onclick="selectAllClientes(false)">Ninguno</button>
+                            </div>
+                        </div>
+                        <div class="dropdown-options-list" id="clienteOptionsList">
+                            <!-- Inyectado por JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Autocomplete Artículo Input -->
+                <div class="form-group autocomplete-container">
+                    <label for="articuloInput"><i class="fa-solid fa-box"></i> Artículo (Autobúsqueda):</label>
+                    <div class="input-with-clear">
+                        <input type="text" id="articuloInput" class="form-control" placeholder="Escribe un artículo..." autocomplete="off" oninput="onArticuloInput()" onfocus="onArticuloInput()">
+                        <button type="button" class="clear-btn hidden" id="clearArticuloBtn" onclick="clearArticuloSelection()">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    <input type="hidden" id="selectedArtId" value="">
+                    <div class="autocomplete-suggestions hidden" id="articuloSuggestions">
+                        <!-- Inyectado por JS -->
+                    </div>
+                </div>
+
+                <!-- Input Usuario/s (Exclusivo Dataset 2) -->
+                <div class="form-group">
+                    <label for="usuariosInput"><i class="fa-solid fa-user-gear"></i> Usuario/s <span class="badge-sub font-mono">(Dataset 2)</span>:</label>
+                    <input type="text" id="usuariosInput" class="form-control" placeholder="Ej: ycabrera, jperez">
+                </div>
+            </div>
+
+            <!-- Row 2: Action Buttons & Warning -->
+            <div class="filter-actions-row margin-top-sm">
+                <div class="left-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="resetFilters()">
+                        <i class="fa-solid fa-rotate-left"></i> Limpiar Filtros
+                    </button>
+                </div>
+                <div class="right-actions">
+                    <button type="submit" class="btn btn-primary" id="submitBtn">
+                        <i class="fa-solid fa-magnifying-glass"></i> Consultar Datasets
+                    </button>
+                </div>
+            </div>
+
+            <!-- Warning Alert Box -->
+            <div id="dateWarning" class="alert alert-warning hidden margin-top-sm">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span id="dateWarningText">El rango de fechas seleccionado excede el máximo permitido de 2 meses (62 días).</span>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Section: SQL Query Preview -->
+<div class="card glass-card margin-top" id="queries-section">
+    <div class="card-header">
+        <div class="card-title-group">
+            <i class="fa-solid fa-code"></i>
+            <h2>Consultas MySQL Ejecutadas</h2>
+        </div>
+        <button class="btn btn-sm btn-secondary" onclick="toggleQueryBox()">
+            <i class="fa-solid fa-code-compare"></i> Ver SQLs Generadas
+        </button>
+    </div>
+    <div class="card-body hidden" id="queryBoxContainer">
+        <div class="query-box">
+            <div class="query-header">
+                <span><i class="fa-solid fa-terminal"></i> Dataset 1: Resumen por Cliente y Artículo</span>
+            </div>
+            <pre><code id="sqlResumenText" class="code-editor-static">Presiona "Consultar Datasets" para visualizar la consulta generada.</code></pre>
+        </div>
+
+        <div class="query-box margin-top-sm">
+            <div class="query-header">
+                <span><i class="fa-solid fa-terminal"></i> Dataset 2: Detalle por Equipo (Serie, MAC, Usuario)</span>
+            </div>
+            <pre><code id="sqlDetalleText" class="code-editor-static">Presiona "Consultar Datasets" para visualizar la consulta generada.</code></pre>
+        </div>
+    </div>
+</div>
+
+<!-- Section: Datasets Viewer with Tabs -->
+<div class="card glass-card margin-top">
+    <div class="card-header border-bottom-none">
+        <!-- Tabs Navigation -->
+        <div class="nav-tabs">
+            <button class="tab-item active" id="tabResumenBtn" onclick="switchTab('resumen')">
+                <i class="fa-solid fa-table-cells"></i> Dataset 1: Resumen Agrupado 
+                <span class="badge-count" id="badgeResumenCount">0</span>
+            </button>
+            <button class="tab-item" id="tabDetalleBtn" onclick="switchTab('detalle')">
+                <i class="fa-solid fa-list-check"></i> Dataset 2: Detalle de Equipos 
+                <span class="badge-count" id="badgeDetalleCount">0</span>
+            </button>
+        </div>
+
+        <div class="card-actions">
+            <div class="search-box">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="searchInput" placeholder="Buscar en la pestaña activa..." onkeyup="filterTable()">
+            </div>
+            <button class="btn btn-secondary btn-sm" id="exportResumenBtn" disabled onclick="exportDataset('resumen')">
+                <i class="fa-solid fa-file-csv"></i> Exportar Resumen
+            </button>
+            <button class="btn btn-secondary btn-sm" id="exportDetalleBtn" disabled onclick="exportDataset('detalle')">
+                <i class="fa-solid fa-file-csv"></i> Exportar Detalle
+            </button>
+        </div>
+    </div>
+
+    <div class="card-body">
+        <div class="table-responsive" id="tableContainer">
+            <div class="empty-state">
+                <i class="fa-solid fa-filter fa-3x"></i>
+                <p>Selecciona los filtros deseados y presiona "Consultar Datasets" para obtener los registros.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

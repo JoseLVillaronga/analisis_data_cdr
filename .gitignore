@@ -1,0 +1,22 @@
+# Environment variables & credentials
+.env
+.env.local
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# Python cache & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# IDE / Editor files
+.vscode/
+.idea/
+*.swp
+
+# Exported CSV data files
+*.csv
