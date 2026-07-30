@@ -4,6 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Análisis de Datos CDR - MySQL & Flask{% endblock %}</title>
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='favicon.png') }}">
+
+    <!-- Meta Tags & Open Graph (OG) -->
+    <meta name="description" content="Sistema de Análisis de Datos CDR (Call Detail Records) integrado con MySQL y Flask. Dashboard interactivo con filtros temporales y métricas de telecomunicaciones.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="CDR Analytics - Data Analysis System">
+    <meta property="og:description" content="Sistema de Análisis de Datos CDR (Call Detail Records) integrado con MySQL y Flask. Inspección de datos temporales y consultas avanzadas.">
+    <meta property="og:image" content="{{ url_for('static', filename='og-image.png') }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="675">
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="CDR Analytics - Data Analysis System">
+    <meta name="twitter:description" content="Sistema de Análisis de Datos CDR (Call Detail Records) integrado con MySQL y Flask.">
+    <meta name="twitter:image" content="{{ url_for('static', filename='og-image.png') }}">
+
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,8 +39,8 @@
         <!-- Sidebar Navigation -->
         <aside class="sidebar">
             <div class="brand">
-                <div class="brand-icon">
-                    <i class="fa-solid fa-chart-network"></i>
+                <div class="brand-icon" style="padding: 0; overflow: hidden;">
+                    <img src="{{ url_for('static', filename='favicon.png') }}" alt="CDR Logo" style="width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-md);">
                 </div>
                 <div class="brand-text">
                     <h2>CDR Analytics</h2>
