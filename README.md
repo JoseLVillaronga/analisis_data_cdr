@@ -85,7 +85,38 @@ APP_PORT=8500
 
 ---
 
-## 💻 Ejecución del Proyecto
+## 💻 Instalación como Servicio Systemd en Linux
+
+El proyecto incluye instaladores automáticos para ejecutar la aplicación como un servicio daemon de fondo persistente:
+
+### 1. Instalar y Activar Servicio Systemd
+```bash
+./install_service.sh
+```
+
+### 2. Administrar el Servicio
+```bash
+# Estado del servicio
+sudo systemctl status analisis_data_cdr
+
+# Reiniciar servicio
+sudo systemctl restart analisis_data_cdr
+
+# Detener servicio
+sudo systemctl stop analisis_data_cdr
+
+# Logs en vivo
+sudo journalctl -u analisis_data_cdr -f
+```
+
+### 3. Desinstalar Servicio
+```bash
+./uninstall_service.sh
+```
+
+---
+
+## ⚡ Ejecución Manual (Línea de Comandos)
 
 ### 1. Servidor de Producción con Gunicorn (1 Proceso, 4 Hilos)
 ```bash
