@@ -1,33 +1,31 @@
 import pandas as pd
 from analytics import calculate_time_analytics
 
-def test_option_a_intraday_deltas():
-    print("--- Probando Opción A: Deltas de sesión continua Intra-Día ---")
+def test_per_user_delta_isolation():
+    print("--- Probando aislamiento de deltas por Usuario ---")
 
-    # Día 1: 2 registros -> 1 delta intra-día de 15 min (900s)
-    # Cambio de día: omitido (inter-día)
-    # Día 2: 2 registros -> 1 delta intra-día de 30 min (1800s)
+    # Dos usuarios trabajando en paralelo el mismo día
+    # ycabrera: 10:00:00 y 10:04:13 -> Delta real = 253 seg (4m 13s)
+    # spazni:   10:00:10 y 10:05:10 -> Delta real = 300 seg (5m 0s)
+    
     mock_data = pd.DataFrame([
-        {"Fecha_Inicio": "2026-05-20 17:30:00", "Usuario": "ycabrera"},
-        {"Fecha_Inicio": "2026-05-20 17:45:00", "Usuario": "ycabrera"},
-        {"Fecha_Inicio": "2026-05-21 08:15:00", "Usuario": "ycabrera"},
-        {"Fecha_Inicio": "2026-05-21 08:45:00", "Usuario": "ycabrera"}
+        {"Fecha_Inicio": "2026-05-20 10:00:00", "Usuario": "ycabrera"},
+        {"Fecha_Inicio": "2026-05-20 10:00:10", "Usuario": "spazni"},
+        {"Fecha_Inicio": "2026-05-20 10:04:13", "Usuario": "ycabrera"},
+        {"Fecha_Inicio": "2026-05-20 10:05:10", "Usuario": "spazni"}
     ])
 
     res = calculate_time_analytics(mock_data)
 
-    print("Resultado del análisis (Opción A):")
-    print("Total registros:", res["total_items"])
-    print("Total deltas intra-día:", res["total_deltas"])
-    print("Tiempo Promedio:", res["avg_time_str"])
-    print("Mediana:", res["median_time_str"])
-    print("Mínimo:", res["min_time_str"])
-    print("Máximo:", res["max_time_str"])
+    print("\nRendimiento por usuario obtenido:")
+    for u in res["user_performance"]:
+        print(f"Usuario: {u['usuario']} | Promedio: {u['avg_time_str']} ({u['avg_minutes']} min)")
 
-    assert res["total_deltas"] == 2, f"Deberían ser 2 deltas intra-día, obtenidos: {res['total_deltas']}"
-    assert res["avg_time_seconds"] == 1350.0, f"Promedio debería ser 1350 seg (22m 30s), obtenido: {res['avg_time_seconds']}"
+    ycabrera_perf = next((u for u in res["user_performance"] if u["usuario"] == "ycabrera"), None)
+    assert ycabrera_perf is not None, "Debería incluir a ycabrera"
+    assert ycabrera_perf["avg_time_str"] == "4m 13s", f"El promedio de ycabrera debería ser 4m 13s, obtenido: {ycabrera_perf['avg_time_str']}"
 
-    print("✅ Prueba de Opción A intra-día pasada exitosamente.")
+    print("\n✅ Prueba de aislamiento por usuario pasada exitosamente.")
 
 if __name__ == '__main__':
-    test_option_a_intraday_deltas()
+    test_per_user_delta_isolation()

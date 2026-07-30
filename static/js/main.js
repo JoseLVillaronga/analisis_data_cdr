@@ -347,6 +347,10 @@ async function fetchReparaciones() {
             // Habilitar botones de exportación
             document.getElementById('exportResumenBtn').disabled = data.resumen.row_count === 0;
             document.getElementById('exportDetalleBtn').disabled = data.detalle.row_count === 0;
+            const exportAnalyticsBtn = document.getElementById('exportAnalyticsBtn');
+            if (exportAnalyticsBtn) {
+                exportAnalyticsBtn.disabled = !analyticsData || !analyticsData.has_data;
+            }
 
             // Renderizar pestaña activa
             renderActiveTab();
@@ -562,6 +566,8 @@ function toggleQueryBox() {
 function exportDataset(type) {
     if (type === 'detalle') {
         window.location.href = '/api/export/detalle';
+    } else if (type === 'analytics') {
+        window.location.href = '/api/export/analytics';
     } else {
         window.location.href = '/api/export/resumen';
     }

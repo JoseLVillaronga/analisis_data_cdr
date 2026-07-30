@@ -8,16 +8,18 @@ from queries import (
     build_reparaciones_query,
     build_detalle_reparaciones_query
 )
-from analytics import calculate_time_analytics
+from analytics import calculate_time_analytics, generate_analytics_excel
 import pandas as pd
 import io
 
 app = Flask(__name__)
 app.config.from_object(Config)
 
-# Variables globales en memoria para guardar los dos datasets temporales activos
+# Variables globales en memoria para guardar los datasets temporales y analíticas activas
 active_dataset_resumen = pd.DataFrame()
 active_dataset_detalle = pd.DataFrame()
+active_analytics_data = {}
+active_filters_info = {}
 
 @app.route('/')
 def index():
@@ -55,7 +57,7 @@ def get_articulos():
 @app.route('/api/query/reparaciones', methods=['POST'])
 def get_reparaciones_datasets():
     """Ejecuta ambas consultas y calcula el análisis estadístico de tiempos."""
-    global active_dataset_resumen, active_dataset_detalle
+    global active_dataset_resumen, active_dataset_detalle, active_analytics_data, active_filters_info
     data = request.get_json() or {}
     fecha_inicio_str = data.get('fecha_inicio', '')
     fecha_fin_str = data.get('fecha_fin', '')
@@ -82,6 +84,16 @@ def get_reparaciones_datasets():
         return jsonify({"success": False, "error": validation_result[1]}), 400
 
     try:
+        # Guardar info de filtros
+        active_filters_info = {
+            "fecha_inicio": fecha_inicio_str,
+            "fecha_fin": fecha_fin_str,
+            "emp_ids": emp_ids,
+            "art_id": art_id,
+            "usuarios": usuarios_raw,
+            "solo_procesados_ok": solo_procesados_ok
+        }
+
         # 1. Dataset 1: Resumen agrupado
         sql_resumen, params_resumen = build_reparaciones_query(
             fecha_inicio_str=fecha_inicio_str,
@@ -104,12 +116,13 @@ def get_reparaciones_datasets():
         df_detalle = run_query(sql_detalle, params=params_detalle)
         active_dataset_detalle = df_detalle
 
-        # 3. Análisis estadístico de tiempos de procesamiento
+        # 3. Análisis estadístico de tiempos de procesamiento (Opción A: Intra-Día)
         analytics_result = calculate_time_analytics(
             df_detalle,
             work_start_hour=work_start_hour,
             work_end_hour=work_end_hour
         )
+        active_analytics_data = analytics_result
 
         # Métricas calculadas
         total_clientes = int(df_resumen['Cliente'].nunique()) if not df_resumen.empty and 'Cliente' in df_resumen.columns else 0
@@ -159,6 +172,31 @@ def get_reparaciones_datasets():
         })
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
+
+@app.route('/api/export/analytics')
+@app.route('/api/export/excel')
+def export_analytics_excel_route():
+    """Exporta el análisis completo de tiempos y datasets a un libro de Excel (.xlsx) estructurado."""
+    global active_analytics_data, active_dataset_resumen, active_dataset_detalle, active_filters_info
+    if not active_analytics_data or not active_analytics_data.get("has_data"):
+        return "No hay datos de análisis activos para exportar a Excel", 400
+
+    try:
+        excel_bytes = generate_analytics_excel(
+            analytics_data=active_analytics_data,
+            df_resumen=active_dataset_resumen,
+            df_detalle=active_dataset_detalle,
+            filters_info=active_filters_info
+        )
+
+        return send_file(
+            io.BytesIO(excel_bytes),
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            as_attachment=True,
+            download_name='analisis_tiempos_cdr.xlsx'
+        )
+    except Exception as e:
+        return f"Error al generar Excel: {str(e)}", 500
 
 @app.route('/api/export/resumen')
 @app.route('/api/export')
