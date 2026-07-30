@@ -22,9 +22,15 @@ const MAX_DIAS_RANGO = 62; // Máximo 2 meses (62 días)
 let empresasList = [];
 let articulosList = [];
 
-let activeTab = 'resumen'; // 'resumen' o 'detalle'
+let activeTab = 'resumen'; // 'resumen', 'detalle' o 'analytics'
 let datasetResumen = { columns: [], rows: [] };
 let datasetDetalle = { columns: [], rows: [] };
+let analyticsData = null;
+
+// Instancias de Chart.js
+let chartEvolucionInstance = null;
+let chartVolumenInstance = null;
+let chartUsuarioInstance = null;
 
 function formatDate(d) {
     const yyyy = d.getFullYear();
@@ -261,6 +267,8 @@ function resetFilters() {
     clearArticuloSelection();
     const usuariosInput = document.getElementById('usuariosInput');
     if (usuariosInput) usuariosInput.value = '';
+    const chk = document.getElementById('soloProcesadosOkInput');
+    if (chk) chk.checked = false;
 }
 
 /* ---------------- Ejecución de Consultas para Ambos Datasets ---------------- */
@@ -273,6 +281,7 @@ async function fetchReparaciones() {
     const empIds = getSelectedEmpIds();
     const artId = document.getElementById('selectedArtId').value;
     const usuarios = document.getElementById('usuariosInput') ? document.getElementById('usuariosInput').value : '';
+    const soloProcesadosOk = document.getElementById('soloProcesadosOkInput') ? document.getElementById('soloProcesadosOkInput').checked : false;
 
     const submitBtn = document.getElementById('submitBtn');
     const container = document.getElementById('tableContainer');
@@ -283,7 +292,7 @@ async function fetchReparaciones() {
     container.innerHTML = `
         <div class="empty-state">
             <i class="fa-solid fa-spinner fa-spin fa-3x"></i>
-            <p>Ejecutando consultas MySQL y armando ambos datasets temporales...</p>
+            <p>Ejecutando consultas MySQL y armando análisis de tiempos...</p>
         </div>
     `;
 
@@ -296,21 +305,30 @@ async function fetchReparaciones() {
                 fecha_fin: fechaFin,
                 emp_ids: empIds,
                 art_id: artId ? parseInt(artId) : null,
-                usuarios: usuarios
+                usuarios: usuarios,
+                solo_procesados_ok: soloProcesadosOk
             })
         });
 
         const data = await response.json();
 
         if (data.success) {
-            // Guardar datasets en memoria
+            // Guardar datasets y analíticas en memoria
             datasetResumen = { columns: data.resumen.columns, rows: data.resumen.data, count: data.resumen.row_count };
             datasetDetalle = { columns: data.detalle.columns, rows: data.detalle.data, count: data.detalle.row_count };
+            analyticsData = data.analytics;
 
-            // Actualizar Métricas KPI
-            document.getElementById('kpiClientes').innerText = data.metrics.total_clientes.toLocaleString();
-            document.getElementById('kpiArticulos').innerText = data.metrics.total_articulos.toLocaleString();
-            document.getElementById('kpiReparaciones').innerText = data.metrics.total_reparaciones.toLocaleString();
+            // Actualizar Métricas KPI de Tiempos
+            if (analyticsData && analyticsData.has_data) {
+                document.getElementById('kpiAvgTime').innerText = analyticsData.avg_time_str;
+                document.getElementById('kpiMedianTime').innerText = analyticsData.median_time_str;
+                document.getElementById('kpiMinMaxTime').innerText = `${analyticsData.min_time_str} / ${analyticsData.max_time_str}`;
+            } else {
+                document.getElementById('kpiAvgTime').innerText = '0s';
+                document.getElementById('kpiMedianTime').innerText = '0s';
+                document.getElementById('kpiMinMaxTime').innerText = '0s / 0s';
+            }
+
             document.getElementById('kpiEquiposDetalle').innerText = data.metrics.total_equipos_detalle.toLocaleString();
             document.getElementById('kpiSubtextDetalle').innerText = `${data.metrics.series_unicas} series / ${data.metrics.macs_unicas} macs`;
 
@@ -357,7 +375,23 @@ function switchTab(tabName) {
     activeTab = tabName;
     document.getElementById('tabResumenBtn').classList.toggle('active', tabName === 'resumen');
     document.getElementById('tabDetalleBtn').classList.toggle('active', tabName === 'detalle');
-    renderActiveTab();
+    document.getElementById('tabAnalyticsBtn').classList.toggle('active', tabName === 'analytics');
+
+    const tableActions = document.getElementById('tableActionsContainer');
+    const tableContainer = document.getElementById('tableContainer');
+    const analyticsContainer = document.getElementById('analyticsContainer');
+
+    if (tabName === 'analytics') {
+        tableActions.classList.add('hidden');
+        tableContainer.classList.add('hidden');
+        analyticsContainer.classList.remove('hidden');
+        renderCharts();
+    } else {
+        tableActions.classList.remove('hidden');
+        tableContainer.classList.remove('hidden');
+        analyticsContainer.classList.add('hidden');
+        renderActiveTab();
+    }
 }
 
 function renderActiveTab() {
@@ -413,6 +447,111 @@ function filterTable() {
         );
     });
     displayFilteredRows(dataset.columns, filtered);
+}
+
+/* ---------------- Renderizado de Gráficos con Chart.js ---------------- */
+
+function renderCharts() {
+    if (!analyticsData || !analyticsData.has_data) return;
+
+    // Chart 1: Evolución del Tiempo Promedio por Día
+    const ctxEvolucion = document.getElementById('chartEvolucionTiempos').getContext('2d');
+    const labelsEvo = analyticsData.daily_evolution.map(d => d.fecha);
+    const dataEvo = analyticsData.daily_evolution.map(d => d.avg_minutes);
+
+    if (chartEvolucionInstance) chartEvolucionInstance.destroy();
+    chartEvolucionInstance = new Chart(ctxEvolucion, {
+        type: 'line',
+        data: {
+            labels: labelsEvo,
+            datasets: [{
+                label: 'Tiempo Promedio (Minutos)',
+                data: dataEvo,
+                borderColor: '#7C3AED',
+                backgroundColor: 'rgba(124, 58, 237, 0.15)',
+                fill: true,
+                tension: 0.3,
+                pointBackgroundColor: '#A7F3D0',
+                pointRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { labels: { color: '#9CA3AF' } }
+            },
+            scales: {
+                x: { ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                y: { ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: 'Minutos por equipo', color: '#9CA3AF' } }
+            }
+        }
+    });
+
+    // Chart 2: Ritmo de Procesamiento por Hora del Día
+    const ctxVolumen = document.getElementById('chartVolumenPorHora').getContext('2d');
+    const labelsVol = analyticsData.hourly_volume.map(d => d.hora);
+    const dataVol = analyticsData.hourly_volume.map(d => d.count);
+
+    if (chartVolumenInstance) chartVolumenInstance.destroy();
+    chartVolumenInstance = new Chart(ctxVolumen, {
+        type: 'bar',
+        data: {
+            labels: labelsVol,
+            datasets: [{
+                label: 'Equipos Procesados',
+                data: dataVol,
+                backgroundColor: 'rgba(59, 130, 246, 0.6)',
+                borderColor: '#3B82F6',
+                borderWidth: 1,
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { labels: { color: '#9CA3AF' } }
+            },
+            scales: {
+                x: { ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                y: { ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+            }
+        }
+    });
+
+    // Chart 3: Tiempo Promedio por Usuario
+    const ctxUsuario = document.getElementById('chartTiemposPorUsuario').getContext('2d');
+    const labelsUser = analyticsData.user_performance.map(d => d.usuario);
+    const dataUser = analyticsData.user_performance.map(d => d.avg_minutes);
+
+    if (chartUsuarioInstance) chartUsuarioInstance.destroy();
+    chartUsuarioInstance = new Chart(ctxUsuario, {
+        type: 'bar',
+        data: {
+            labels: labelsUser,
+            datasets: [{
+                label: 'Minutos Promedio por Equipo',
+                data: dataUser,
+                backgroundColor: 'rgba(16, 185, 129, 0.6)',
+                borderColor: '#10B981',
+                borderWidth: 1,
+                borderRadius: 4
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { labels: { color: '#9CA3AF' } }
+            },
+            scales: {
+                x: { ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: 'Minutos promedio', color: '#9CA3AF' } },
+                y: { ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+            }
+        }
+    });
 }
 
 function toggleQueryBox() {

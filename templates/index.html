@@ -3,38 +3,38 @@
 {% block title %}Análisis de Reparaciones CDR - MySQL & Flask{% endblock %}
 
 {% block content %}
-<!-- KPI Summary Cards (Consolidados para ambos datasets) -->
+<!-- KPI Summary Cards (Consolidados para ambos datasets y análisis de tiempos) -->
 <div class="metrics-grid">
     <div class="metric-card">
         <div class="metric-icon purple">
-            <i class="fa-solid fa-users"></i>
+            <i class="fa-solid fa-stopwatch"></i>
         </div>
         <div class="metric-details">
-            <span class="metric-label">Clientes Únicos</span>
-            <h3 class="metric-value" id="kpiClientes">0</h3>
-            <span class="metric-subtext">Dataset Resumen</span>
+            <span class="metric-label">Tiempo Promedio / Equipo</span>
+            <h3 class="metric-value" id="kpiAvgTime">0s</h3>
+            <span class="metric-subtext">Descontando horas nocturnas</span>
         </div>
     </div>
 
     <div class="metric-card">
         <div class="metric-icon blue">
-            <i class="fa-solid fa-boxes-stacked"></i>
+            <i class="fa-solid fa-hourglass-half"></i>
         </div>
         <div class="metric-details">
-            <span class="metric-label">Artículos Distintos</span>
-            <h3 class="metric-value" id="kpiArticulos">0</h3>
-            <span class="metric-subtext">Dataset Resumen</span>
+            <span class="metric-label">Mediana de Tiempo</span>
+            <h3 class="metric-value" id="kpiMedianTime">0s</h3>
+            <span class="metric-subtext">Valor central</span>
         </div>
     </div>
 
     <div class="metric-card">
         <div class="metric-icon green">
-            <i class="fa-solid fa-wrench"></i>
+            <i class="fa-solid fa-arrows-up-to-line"></i>
         </div>
         <div class="metric-details">
-            <span class="metric-label">Total Reparaciones</span>
-            <h3 class="metric-value" id="kpiReparaciones">0</h3>
-            <span class="metric-subtext">Suma de cantidad</span>
+            <span class="metric-label">Rango Mín / Máx</span>
+            <h3 class="metric-value" id="kpiMinMaxTime">0s / 0s</h3>
+            <span class="metric-subtext">Mínimo / Máximo delta</span>
         </div>
     </div>
 
@@ -114,6 +114,14 @@
                     <label for="usuariosInput"><i class="fa-solid fa-user-gear"></i> Usuario/s <span class="badge-sub font-mono">(Dataset 2)</span>:</label>
                     <input type="text" id="usuariosInput" class="form-control" placeholder="Ej: ycabrera, jperez">
                 </div>
+
+                <!-- Checkbox Solo Procesados OK (Exclusivo Dataset 2) -->
+                <div class="form-group checkbox-container">
+                    <label class="checkbox-label" for="soloProcesadosOkInput">
+                        <input type="checkbox" id="soloProcesadosOkInput">
+                        <span><i class="fa-solid fa-circle-check"></i> Solo Procesados OK <span class="badge-sub font-mono">(ss_id = 2)</span></span>
+                    </label>
+                </div>
             </div>
 
             <!-- Row 2: Action Buttons & Warning -->
@@ -160,14 +168,14 @@
 
         <div class="query-box margin-top-sm">
             <div class="query-header">
-                <span><i class="fa-solid fa-terminal"></i> Dataset 2: Detalle por Equipo (Serie, MAC, Usuario)</span>
+                <span><i class="fa-solid fa-terminal"></i> Dataset 2: Detalle por Equipo (Serie, MAC, Usuario, Lote, ss_id)</span>
             </div>
             <pre><code id="sqlDetalleText" class="code-editor-static">Presiona "Consultar Datasets" para visualizar la consulta generada.</code></pre>
         </div>
     </div>
 </div>
 
-<!-- Section: Datasets Viewer with Tabs -->
+<!-- Section: Datasets Viewer & Analytics with Tabs -->
 <div class="card glass-card margin-top">
     <div class="card-header border-bottom-none">
         <!-- Tabs Navigation -->
@@ -180,9 +188,12 @@
                 <i class="fa-solid fa-list-check"></i> Dataset 2: Detalle de Equipos 
                 <span class="badge-count" id="badgeDetalleCount">0</span>
             </button>
+            <button class="tab-item" id="tabAnalyticsBtn" onclick="switchTab('analytics')">
+                <i class="fa-solid fa-chart-line"></i> Análisis de Tiempos & Gráficos
+            </button>
         </div>
 
-        <div class="card-actions">
+        <div class="card-actions" id="tableActionsContainer">
             <div class="search-box">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="text" id="searchInput" placeholder="Buscar en la pestaña activa..." onkeyup="filterTable()">
@@ -197,10 +208,49 @@
     </div>
 
     <div class="card-body">
+        <!-- Contenedor de Tablas (Dataset 1 y Dataset 2) -->
         <div class="table-responsive" id="tableContainer">
             <div class="empty-state">
                 <i class="fa-solid fa-filter fa-3x"></i>
                 <p>Selecciona los filtros deseados y presiona "Consultar Datasets" para obtener los registros.</p>
+            </div>
+        </div>
+
+        <!-- Contenedor de Gráficos (Pestaña 3 Analytics) -->
+        <div id="analyticsContainer" class="hidden">
+            <div class="charts-grid">
+                <!-- Gráfico 1: Evolución Temporal del Tiempo Promedio -->
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3><i class="fa-solid fa-chart-line"></i> Tiempo Promedio entre Equipos por Día</h3>
+                        <span class="chart-subtext">Expresado en minutos por equipo</span>
+                    </div>
+                    <div class="chart-body">
+                        <canvas id="chartEvolucionTiempos"></canvas>
+                    </div>
+                </div>
+
+                <!-- Gráfico 2: Ritmo por Hora del Día -->
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <h3><i class="fa-solid fa-clock"></i> Ritmo de Procesamiento por Hora del Día</h3>
+                        <span class="chart-subtext">Cantidad de equipos procesados (00:00 a 23:00 hs)</span>
+                    </div>
+                    <div class="chart-body">
+                        <canvas id="chartVolumenPorHora"></canvas>
+                    </div>
+                </div>
+
+                <!-- Gráfico 3: Rendimiento por Usuario/Técnico -->
+                <div class="chart-card full-width">
+                    <div class="chart-header">
+                        <h3><i class="fa-solid fa-user-clock"></i> Tiempo Promedio de Procesamiento por Usuario</h3>
+                        <span class="chart-subtext">Comparativa en minutos por equipo procesado</span>
+                    </div>
+                    <div class="chart-body">
+                        <canvas id="chartTiemposPorUsuario"></canvas>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

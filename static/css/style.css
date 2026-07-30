@@ -739,6 +739,42 @@ body {
     font-family: var(--font-mono);
 }
 
+/* Checkbox Component */
+.checkbox-container {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding-top: 22px;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(13, 17, 23, 0.8);
+    border: 1px solid var(--border-color);
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+    user-select: none;
+    transition: all 0.2s ease;
+    width: 100%;
+}
+
+.checkbox-label:hover {
+    border-color: var(--border-hover);
+    background: rgba(124, 58, 237, 0.1);
+}
+
+.checkbox-label input[type="checkbox"] {
+    accent-color: var(--accent-purple);
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
 /* Query Code Editor View */
 .code-editor-static {
     background: #0D1117;
@@ -805,6 +841,58 @@ body {
 
 .empty-state p {
     font-size: 0.95rem;
+}
+
+/* Charts Grid & Analytics */
+.charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+    gap: 24px;
+    padding-top: 8px;
+}
+
+.chart-card {
+    background: rgba(13, 17, 23, 0.7);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.chart-card.full-width {
+    grid-column: 1 / -1;
+}
+
+.chart-header {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.chart-header h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.chart-header h3 i {
+    color: var(--accent-purple);
+}
+
+.chart-subtext {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.chart-body {
+    position: relative;
+    height: 280px;
+    width: 100%;
 }
 
 .hidden {

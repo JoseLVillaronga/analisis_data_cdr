@@ -55,10 +55,10 @@ GROUP BY emp_razon_social,articulo ORDER BY emp_razon_social,articulo;"""
 
     return sql, params
 
-def build_detalle_reparaciones_query(fecha_inicio_str: str, fecha_fin_str: str, emp_ids: list = None, art_id=None, usuarios: list = None):
+def build_detalle_reparaciones_query(fecha_inicio_str: str, fecha_fin_str: str, emp_ids: list = None, art_id=None, usuarios: list = None, solo_procesados_ok: bool = False):
     """
     Construye la consulta del Dataset 2 (Detalle de equipos: serie, mac, cliente, emp_id, articulo, art_id, rep_fecha_inicio, cli_usuario, lstk_id, ss_id)
-    uniendo con lote_stock AS ls y aplicando los filtros de emp_id, art_id y cli_usuario en las cláusulas ON.
+    uniendo con lote_stock AS ls y aplicando los filtros de emp_id, art_id, cli_usuario y ss_id = 2 en las cláusulas ON.
     """
     params = {
         "fecha_inicio": f"{fecha_inicio_str} 00:00:00",
@@ -88,8 +88,13 @@ def build_detalle_reparaciones_query(fecha_inicio_str: str, fecha_fin_str: str, 
             params[param_key] = str(u).strip()
         user_condition = f" AND rep.cli_usuario IN ({', '.join(placeholders)})"
 
+    ssid_condition = ""
+    if solo_procesados_ok:
+        ssid_condition = " AND ls.ss_id = :ss_id"
+        params["ss_id"] = 2
+
     sql = f"""SELECT rep_serie AS serie,rep_mac AS mac,emp_razon_social AS Cliente,rep.emp_id,articulo AS Articulo,rep.art_id,rep_fecha_inicio AS Fecha_Inicio,rep.cli_usuario AS Usuario,rep.lstk_id,ls.ss_id 
 FROM (SELECT * FROM reparacion WHERE rep_fecha_inicio BETWEEN :fecha_inicio AND :fecha_fin) AS rep INNER JOIN empresas AS e INNER JOIN articulos_vista AS a INNER JOIN lote_stock AS ls
-ON rep.emp_id = e.emp_id AND rep.art_id = a.art_id AND rep.lstk_id = ls.lstk_id{emp_condition}{art_condition}{user_condition};"""
+ON rep.emp_id = e.emp_id AND rep.art_id = a.art_id AND rep.lstk_id = ls.lstk_id{emp_condition}{art_condition}{user_condition}{ssid_condition};"""
 
     return sql, params

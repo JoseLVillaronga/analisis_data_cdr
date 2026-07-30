@@ -8,6 +8,7 @@ from queries import (
     build_reparaciones_query,
     build_detalle_reparaciones_query
 )
+from analytics import calculate_time_analytics
 import pandas as pd
 import io
 
@@ -53,14 +54,19 @@ def get_articulos():
 
 @app.route('/api/query/reparaciones', methods=['POST'])
 def get_reparaciones_datasets():
-    """Ejecuta ambas consultas (Resumen por Cliente/Artículo y Detalle por Equipo) compartiendo filtros."""
+    """Ejecuta ambas consultas y calcula el análisis estadístico de tiempos."""
     global active_dataset_resumen, active_dataset_detalle
     data = request.get_json() or {}
     fecha_inicio_str = data.get('fecha_inicio', '')
     fecha_fin_str = data.get('fecha_fin', '')
     emp_ids = data.get('emp_ids', [])
     art_id = data.get('art_id', None)
+    solo_procesados_ok = bool(data.get('solo_procesados_ok', False))
     
+    # Horas de jornada laboral activa (por defecto 08:00 a 18:00 hs)
+    work_start_hour = int(data.get('work_start_hour', 8))
+    work_end_hour = int(data.get('work_end_hour', 18))
+
     # Procesar campo de texto de usuarios (separados por comas)
     usuarios_raw = data.get('usuarios', '')
     if isinstance(usuarios_raw, str):
@@ -86,16 +92,24 @@ def get_reparaciones_datasets():
         df_resumen = run_query(sql_resumen, params=params_resumen)
         active_dataset_resumen = df_resumen
 
-        # 2. Dataset 2: Detalle de equipos (serie, mac, cliente, articulo, rep_fecha_inicio, cli_usuario)
+        # 2. Dataset 2: Detalle de equipos (serie, mac, cliente, emp_id, articulo, art_id, fecha_inicio, usuario, lstk_id, ss_id)
         sql_detalle, params_detalle = build_detalle_reparaciones_query(
             fecha_inicio_str=fecha_inicio_str,
             fecha_fin_str=fecha_fin_str,
             emp_ids=emp_ids,
             art_id=art_id,
-            usuarios=usuarios
+            usuarios=usuarios,
+            solo_procesados_ok=solo_procesados_ok
         )
         df_detalle = run_query(sql_detalle, params=params_detalle)
         active_dataset_detalle = df_detalle
+
+        # 3. Análisis estadístico de tiempos de procesamiento
+        analytics_result = calculate_time_analytics(
+            df_detalle,
+            work_start_hour=work_start_hour,
+            work_end_hour=work_end_hour
+        )
 
         # Métricas calculadas
         total_clientes = int(df_resumen['Cliente'].nunique()) if not df_resumen.empty and 'Cliente' in df_resumen.columns else 0
@@ -129,6 +143,7 @@ def get_reparaciones_datasets():
                 "series_unicas": series_unicas,
                 "macs_unicas": macs_unicas
             },
+            "analytics": analytics_result,
             "resumen": {
                 "row_count": len(df_resumen),
                 "columns": list(df_resumen.columns),
