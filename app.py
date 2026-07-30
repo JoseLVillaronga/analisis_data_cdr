@@ -1,4 +1,9 @@
-from flask import Flask, render_template, jsonify, request, send_file
+import os
+import io
+import uuid
+import threading
+import pandas as pd
+from flask import Flask, render_template, jsonify, request, send_file, session
 from config import Config
 from db import test_connection, run_query
 from queries import (
@@ -9,20 +14,45 @@ from queries import (
     build_detalle_reparaciones_query
 )
 from analytics import calculate_time_analytics, generate_analytics_excel
-import pandas as pd
-import io
 
 app = Flask(__name__)
 app.config.from_object(Config)
+app.secret_key = os.getenv("SECRET_KEY", "cdr_analytics_secure_key_2026_prod")
 
-# Variables globales en memoria para guardar los datasets temporales y analíticas activas
-active_dataset_resumen = pd.DataFrame()
-active_dataset_detalle = pd.DataFrame()
-active_analytics_data = {}
-active_filters_info = {}
+# Almacenamiento thread-safe seguro por sesión de usuario (máximo 50 sesiones activas en memoria)
+_session_lock = threading.Lock()
+active_user_sessions = {}
+MAX_CACHED_SESSIONS = 50
+
+def get_current_session_id():
+    """Obtiene o crea una ID de sesión única por usuario/navegador."""
+    if 'sid' not in session:
+        session['sid'] = uuid.uuid4().hex
+    return session['sid']
+
+def save_session_data(sid: str, resumen_df: pd.DataFrame, detalle_df: pd.DataFrame, analytics_data: dict, filters_info: dict):
+    """Guarda los datasets y analíticas de forma thread-safe limitando la memoria."""
+    with _session_lock:
+        if len(active_user_sessions) >= MAX_CACHED_SESSIONS:
+            # Eliminar la sesión más antigua si superamos el límite
+            oldest_sid = next(iter(active_user_sessions))
+            active_user_sessions.pop(oldest_sid, None)
+            
+        active_user_sessions[sid] = {
+            "resumen": resumen_df,
+            "detalle": detalle_df,
+            "analytics": analytics_data,
+            "filters": filters_info
+        }
+
+def get_session_data(sid: str) -> dict:
+    """Obtiene los datasets asociados a la sesión del usuario de forma thread-safe."""
+    with _session_lock:
+        return active_user_sessions.get(sid, {})
 
 @app.route('/')
 def index():
+    get_current_session_id() # Inicializar cookie de sesión
     return render_template(
         'index.html',
         db_name=Config.DB_DATABASE,
@@ -57,7 +87,7 @@ def get_articulos():
 @app.route('/api/query/reparaciones', methods=['POST'])
 def get_reparaciones_datasets():
     """Ejecuta ambas consultas y calcula el análisis estadístico de tiempos."""
-    global active_dataset_resumen, active_dataset_detalle, active_analytics_data, active_filters_info
+    sid = get_current_session_id()
     data = request.get_json() or {}
     fecha_inicio_str = data.get('fecha_inicio', '')
     fecha_fin_str = data.get('fecha_fin', '')
@@ -84,8 +114,7 @@ def get_reparaciones_datasets():
         return jsonify({"success": False, "error": validation_result[1]}), 400
 
     try:
-        # Guardar info de filtros
-        active_filters_info = {
+        filters_info = {
             "fecha_inicio": fecha_inicio_str,
             "fecha_fin": fecha_fin_str,
             "emp_ids": emp_ids,
@@ -102,7 +131,6 @@ def get_reparaciones_datasets():
             art_id=art_id
         )
         df_resumen = run_query(sql_resumen, params=params_resumen)
-        active_dataset_resumen = df_resumen
 
         # 2. Dataset 2: Detalle de equipos (serie, mac, cliente, emp_id, articulo, art_id, fecha_inicio, usuario, lstk_id, ss_id)
         sql_detalle, params_detalle = build_detalle_reparaciones_query(
@@ -114,7 +142,6 @@ def get_reparaciones_datasets():
             solo_procesados_ok=solo_procesados_ok
         )
         df_detalle = run_query(sql_detalle, params=params_detalle)
-        active_dataset_detalle = df_detalle
 
         # 3. Análisis estadístico de tiempos de procesamiento (Opción A: Intra-Día)
         analytics_result = calculate_time_analytics(
@@ -122,7 +149,9 @@ def get_reparaciones_datasets():
             work_start_hour=work_start_hour,
             work_end_hour=work_end_hour
         )
-        active_analytics_data = analytics_result
+
+        # Guardar en almacenamiento de sesión thread-safe
+        save_session_data(sid, df_resumen, df_detalle, analytics_result, filters_info)
 
         # Métricas calculadas
         total_clientes = int(df_resumen['Cliente'].nunique()) if not df_resumen.empty and 'Cliente' in df_resumen.columns else 0
@@ -177,16 +206,19 @@ def get_reparaciones_datasets():
 @app.route('/api/export/excel')
 def export_analytics_excel_route():
     """Exporta el análisis completo de tiempos y datasets a un libro de Excel (.xlsx) estructurado."""
-    global active_analytics_data, active_dataset_resumen, active_dataset_detalle, active_filters_info
-    if not active_analytics_data or not active_analytics_data.get("has_data"):
+    sid = get_current_session_id()
+    sess_data = get_session_data(sid)
+    analytics_data = sess_data.get("analytics")
+    
+    if not analytics_data or not analytics_data.get("has_data"):
         return "No hay datos de análisis activos para exportar a Excel", 400
 
     try:
         excel_bytes = generate_analytics_excel(
-            analytics_data=active_analytics_data,
-            df_resumen=active_dataset_resumen,
-            df_detalle=active_dataset_detalle,
-            filters_info=active_filters_info
+            analytics_data=analytics_data,
+            df_resumen=sess_data.get("resumen", pd.DataFrame()),
+            df_detalle=sess_data.get("detalle", pd.DataFrame()),
+            filters_info=sess_data.get("filters", {})
         )
 
         return send_file(
@@ -202,12 +234,15 @@ def export_analytics_excel_route():
 @app.route('/api/export')
 def export_resumen():
     """Exporta el Dataset 1 (Resumen agrupado) a CSV."""
-    global active_dataset_resumen
-    if active_dataset_resumen.empty:
+    sid = get_current_session_id()
+    sess_data = get_session_data(sid)
+    resumen_df = sess_data.get("resumen", pd.DataFrame())
+
+    if resumen_df.empty:
         return "No hay dataset de resumen activo para exportar", 400
 
     output = io.BytesIO()
-    active_dataset_resumen.to_csv(output, index=False, encoding='utf-8-sig')
+    resumen_df.to_csv(output, index=False, encoding='utf-8-sig')
     output.seek(0)
 
     return send_file(
@@ -220,12 +255,15 @@ def export_resumen():
 @app.route('/api/export/detalle')
 def export_detalle():
     """Exporta el Dataset 2 (Detalle de equipos: serie/mac/usuario) a CSV."""
-    global active_dataset_detalle
-    if active_dataset_detalle.empty:
+    sid = get_current_session_id()
+    sess_data = get_session_data(sid)
+    detalle_df = sess_data.get("detalle", pd.DataFrame())
+
+    if detalle_df.empty:
         return "No hay dataset de detalle activo para exportar", 400
 
     output = io.BytesIO()
-    active_dataset_detalle.to_csv(output, index=False, encoding='utf-8-sig')
+    detalle_df.to_csv(output, index=False, encoding='utf-8-sig')
     output.seek(0)
 
     return send_file(
@@ -237,4 +275,4 @@ def export_detalle():
 
 if __name__ == '__main__':
     print(f"🚀 Iniciando servidor de Análisis CDR en http://0.0.0.0:{Config.APP_PORT}")
-    app.run(host='0.0.0.0', port=Config.APP_PORT, debug=True)
+    app.run(host='0.0.0.0', port=Config.APP_PORT, debug=False)

@@ -87,7 +87,12 @@ APP_PORT=8500
 
 ## 💻 Ejecución del Proyecto
 
-Para iniciar el servidor de desarrollo Flask:
+### 1. Servidor de Producción con Gunicorn (1 Proceso, 4 Hilos)
+```bash
+gunicorn --workers 1 --threads 4 --bind 0.0.0.0:8500 app:app
+```
+
+### 2. Servidor de Desarrollo Flask
 ```bash
 python app.py
 ```
