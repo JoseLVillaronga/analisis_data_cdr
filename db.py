@@ -5,12 +5,15 @@ from config import Config
 _engine = None
 
 def get_db_engine():
-    """Retorna una instancia reutilizable del motor de SQLAlchemy."""
+    """Retorna una instancia reutilizable del motor de SQLAlchemy con pool protegido."""
     global _engine
     if _engine is None:
         db_uri = Config.get_db_uri()
         _engine = create_engine(
             db_uri,
+            pool_size=10,
+            max_overflow=20,
+            pool_timeout=30,
             pool_recycle=3600,
             pool_pre_ping=True
         )
